@@ -1,172 +1,200 @@
 package main
 
 import (
-	"bufio"
+	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"os"
-	"strconv"
-	"strings"
 
+	"github.com/Notice9/city-bike-analyzer/analyzer"
 	"github.com/compilyator/VNTU_GoLang/labs/Lab2Data/bikesharing"
 )
 
 const (
-	minCount = 5
-	maxCount = 100
-	minBikes = 0
-	maxBikes = 80
+	appName    = "city-bike-analyzer"
+	appVersion = "1.0.0"
+	appVariant = "Варіант 12: Міський велопрокат"
+)
+
+const (
+	exitOK       = 0
+	exitDataErr  = 1
+	exitUsageErr = 2
 )
 
 func main() {
-	reader := bufio.NewReader(os.Stdin)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
 
-	fmt.Println("Лабораторна робота № 2. Консольний аналізатор даних")
-	fmt.Println("Варіант 12: Міський велопрокат")
-	fmt.Println("Показник: доступні велосипеди на станції (int, шт.)")
-	fmt.Printf("Діапазон значень: %d–%d велосипедів\n", minBikes, maxBikes)
-	fmt.Println("Категорії: немає (0); мало (1–5); достатньо (6–25); багато (понад 25)")
-	fmt.Println()
-
-	fmt.Printf("Введіть кількість станцій (%d–%d): ", minCount, maxCount)
-	countLine, err := reader.ReadString('\n')
-	if err != nil {
-		fmt.Println("Помилка зчитування кількості:", err)
-		return
-	}
-	countStr := strings.TrimSpace(countLine)
-	count, err := strconv.Atoi(countStr)
-	if err != nil {
-		fmt.Println("Помилка: кількість має бути цілим числом.")
-		return
-	}
-	if count < minCount || count > maxCount {
-		fmt.Printf("Помилка: кількість має бути в межах від %d до %d (введено %d).\n", minCount, maxCount, count)
-		return
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
 	}
 
-	fmt.Print("Введіть назву міста (наприклад, New York): ")
-	cityLine, err := reader.ReadString('\n')
-	if err != nil {
-		fmt.Println("Помилка зчитування назви міста:", err)
-		return
-	}
-	city := strings.TrimSpace(cityLine)
-	if city == "" {
-		fmt.Println("Помилка: назва міста не може бути порожньою.")
-		return
+	if len(args) == 0 {
+		fmt.Fprintln(stderr, "Помилка: не вказано підкоманду.")
+		printUsage(stderr)
+		return exitUsageErr
 	}
 
-	data, err := bikesharing.Generate(count, city)
-	if err != nil {
-		fmt.Println("Помилка генератора даних:", err)
-		return
-	}
-
-	if len(data) != count {
-		fmt.Printf("Помилка: очікувалося %d значень, але отримано %d.\n", count, len(data))
-		return
-	}
-	for i, v := range data {
-		if v < minBikes || v > maxBikes {
-			fmt.Printf("Помилка: значення #%d (%d) виходить за межі %d–%d.\n", i+1, v, minBikes, maxBikes)
-			return
+	switch args[0] {
+	case "analyze":
+		return runAnalyze(args[1:], stdout, stderr)
+	case "help", "-h", "--help":
+		if len(args) > 1 {
+			fmt.Fprintln(stderr, "Помилка: підкоманда help не приймає додаткових аргументів.")
+			return exitUsageErr
 		}
+		printUsage(stdout)
+		return exitOK
+	case "version":
+		if len(args) > 1 {
+			fmt.Fprintln(stderr, "Помилка: підкоманда version не приймає додаткових аргументів.")
+			return exitUsageErr
+		}
+		fmt.Fprintf(stdout, "%s %s (%s)\n", appName, appVersion, appVariant)
+		return exitOK
+	default:
+		fmt.Fprintf(stderr, "Помилка: невідома підкоманда %q.\n", args[0])
+		printUsage(stderr)
+		return exitUsageErr
+	}
+}
+
+func runAnalyze(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("analyze", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {}
+
+	count := fs.Int("count", 0, "кількість станцій (від 5 до 100)")
+	subject := fs.String("subject", "", "назва міста")
+	seed := fs.Int64("seed", 0, "необов'язковий seed для відтворюваної генерації")
+
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			printAnalyzeUsage(stdout)
+			return exitOK
+		}
+		fmt.Fprintln(stderr, "Помилка: перевірте параметри підкоманди analyze.")
+		printAnalyzeUsage(stderr)
+		return exitUsageErr
 	}
 
-	fmt.Printf("\nМісто: %s\n", city)
-	fmt.Printf("Отримані дані (%d станцій, у велосипедах):\n", len(data))
-	fmt.Print("[")
-	for i, v := range data {
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "Помилка: зайві позиційні аргументи: %v\n", fs.Args())
+		printAnalyzeUsage(stderr)
+		return exitUsageErr
+	}
+
+	seen := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) {
+		seen[f.Name] = true
+	})
+
+	if !seen["count"] {
+		fmt.Fprintln(stderr, "Помилка: обов'язковий прапорець --count не вказано.")
+		printAnalyzeUsage(stderr)
+		return exitUsageErr
+	}
+	if !seen["subject"] {
+		fmt.Fprintln(stderr, "Помилка: обов'язковий прапорець --subject не вказано.")
+		printAnalyzeUsage(stderr)
+		return exitUsageErr
+	}
+
+	if err := analyzer.ValidateCount(*count); err != nil {
+		fmt.Fprintf(stderr, "Помилка: %v.\n", err)
+		return exitUsageErr
+	}
+
+	city, err := analyzer.ValidateCity(*subject)
+	if err != nil {
+		fmt.Fprintf(stderr, "Помилка: %v.\n", err)
+		return exitUsageErr
+	}
+
+	var raw []int
+	if seen["seed"] {
+		raw, err = bikesharing.GenerateWithSeed(*count, city, *seed)
+	} else {
+		raw, err = bikesharing.Generate(*count, city)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "Помилка генератора даних: %v\n", err)
+		return exitDataErr
+	}
+
+	if len(raw) != *count {
+		fmt.Fprintf(stderr, "Помилка: очікувалося %d значень, але отримано %d.\n", *count, len(raw))
+		return exitDataErr
+	}
+
+	series, err := analyzer.NewBikeSeries(city, raw)
+	if err != nil {
+		fmt.Fprintf(stderr, "Помилка перевірки даних: %v.\n", err)
+		return exitDataErr
+	}
+
+	report := series.Analyze()
+	printReport(stdout, report, seen["seed"], *seed)
+	return exitOK
+}
+
+func printUsage(w io.Writer) {
+	fmt.Fprintf(w, "%s — %s\n", appName, appVariant)
+	fmt.Fprintln(w, "Показник: доступні велосипеди на станції (int, 0–80)")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Використання:")
+	fmt.Fprintf(w, "  %s analyze --count <5..100> --subject <місто> [--seed <число>]\n", appName)
+	fmt.Fprintf(w, "  %s help\n", appName)
+	fmt.Fprintf(w, "  %s version\n", appName)
+}
+
+func printAnalyzeUsage(w io.Writer) {
+	fmt.Fprintf(w, "Використання: %s analyze --count <5..100> --subject <місто> [--seed <число>]\n", appName)
+	fmt.Fprintln(w, "Прапорці:")
+	fmt.Fprintln(w, "  --count   кількість станцій від 5 до 100 (обов'язковий)")
+	fmt.Fprintln(w, "  --subject назва міста, непорожня, до 100 символів (обов'язковий)")
+	fmt.Fprintln(w, "  --seed    ціле число для відтворюваної генерації (необов'язковий)")
+}
+
+func printReport(w io.Writer, report analyzer.BikeReport, hasSeed bool, seed int64) {
+	fmt.Fprintf(w, "Місто: %s\n", report.City)
+	if hasSeed {
+		fmt.Fprintf(w, "Режим генерації: фіксований seed (%d)\n", seed)
+	}
+	fmt.Fprintf(w, "Отримані дані (%d станцій, у велосипедах):\n", report.Stats.Count)
+	fmt.Fprint(w, "[")
+	for i, v := range report.Values {
 		if i > 0 {
-			fmt.Print(", ")
+			fmt.Fprint(w, ", ")
 		}
-		fmt.Printf("%d", v)
+		fmt.Fprintf(w, "%d", v)
 	}
-	fmt.Println("]")
+	fmt.Fprintln(w, "]")
 
-	sum := data[0]
-	minVal := data[0]
-	maxVal := data[0]
-	for i := 1; i < len(data); i++ {
-		sum += data[i]
-		if data[i] < minVal {
-			minVal = data[i]
-		}
-		if data[i] > maxVal {
-			maxVal = data[i]
-		}
-	}
-	avg := float64(sum) / float64(len(data))
+	fmt.Fprintln(w, "\nСтатистика:")
+	fmt.Fprintf(w, "  Кількість станцій: %d\n", report.Stats.Count)
+	fmt.Fprintf(w, "  Загальна кількість велосипедів: %d вело.\n", report.Stats.Sum)
+	fmt.Fprintf(w, "  Мінімум: %d вело.\n", report.Stats.Min)
+	fmt.Fprintf(w, "  Максимум: %d вело.\n", report.Stats.Max)
+	fmt.Fprintf(w, "  Середнє на станцію: %.2f вело.\n", report.Stats.Average)
 
-	fmt.Println("\nСтатистика:")
-	fmt.Printf("  Кількість станцій: %d\n", len(data))
-	fmt.Printf("  Загальна кількість велосипедів: %d вело.\n", sum)
-	fmt.Printf("  Мінімум: %d вело.\n", minVal)
-	fmt.Printf("  Максимум: %d вело.\n", maxVal)
-	fmt.Printf("  Середнє на станцію: %.2f вело.\n", avg)
-
-	categoryOrder := []string{"немає", "мало", "достатньо", "багато"}
-	categories := make(map[string]int)
-	for _, cat := range categoryOrder {
-		categories[cat] = 0
-	}
-
-	for _, v := range data {
-		switch {
-		case v == 0:
-			categories["немає"]++
-		case v >= 1 && v <= 5:
-			categories["мало"]++
-		case v >= 6 && v <= 25:
-			categories["достатньо"]++
-		default:
-			categories["багато"]++
-		}
-	}
-
-	fmt.Println("\nКатегорії станцій:")
+	fmt.Fprintln(w, "\nКатегорії станцій:")
 	totalChecked := 0
-	for _, cat := range categoryOrder {
-		cnt := categories[cat]
-		totalChecked += cnt
-		fmt.Printf("  %-10s: %d\n", cat, cnt)
+	for _, c := range report.Categories {
+		totalChecked += c.Count
+		fmt.Fprintf(w, "  %-10s: %d\n", c.Category, c.Count)
 	}
-	fmt.Printf("  Контрольна сума частот: %d (збігається: %t)\n", totalChecked, totalChecked == len(data))
+	fmt.Fprintf(w, "  Контрольна сума частот: %d (збігається: %t)\n", totalChecked, totalChecked == report.Stats.Count)
 
-	hasDupBrute := false
-	for i := 0; i < len(data); i++ {
-		for j := i + 1; j < len(data); j++ {
-			if data[i] == data[j] {
-				hasDupBrute = true
-				break
-			}
-		}
-		if hasDupBrute {
-			break
-		}
+	fmt.Fprintln(w, "\nПовторювані значення (у порядку першої появи):")
+	if !report.HasDuplicates {
+		fmt.Fprintln(w, "  Повторів не знайдено.")
+		return
 	}
-
-	freq := make(map[int]int)
-	for _, v := range data {
-		freq[v]++
+	for _, d := range report.Duplicates {
+		fmt.Fprintf(w, "  %d вело. — зустрічається %d раз(ів)\n", d.Bikes, d.Frequency)
 	}
-
-	hasDupMap := false
-	printed := make(map[int]bool)
-	fmt.Println("\nПовторювані значення (у порядку першої появи):")
-	for _, v := range data {
-		if freq[v] > 1 && !printed[v] {
-			hasDupMap = true
-			printed[v] = true
-			fmt.Printf("  %d вело. — зустрічається %d раз(ів)\n", v, freq[v])
-		}
-	}
-	if !hasDupMap {
-		fmt.Println("  Повторів не знайдено.")
-	}
-
-	fmt.Printf("\nПеревірка наявності повторів:\n")
-	fmt.Printf("  Повний перебір O(n²): %t\n", hasDupBrute)
-	fmt.Printf("  Частотний map O(n):   %t\n", hasDupMap)
-	fmt.Printf("  Висновки збігаються:  %t\n", hasDupBrute == hasDupMap)
 }
