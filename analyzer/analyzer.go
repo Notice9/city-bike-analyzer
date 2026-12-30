@@ -32,6 +32,16 @@ func CategoryOrder() []StationCategory {
 	}
 }
 
+func ParseCategory(raw string) (StationCategory, error) {
+	trimmed := strings.TrimSpace(raw)
+	for _, cat := range CategoryOrder() {
+		if trimmed == string(cat) {
+			return cat, nil
+		}
+	}
+	return "", fmt.Errorf("невідома категорія %q (дозволені: немає, мало, достатньо, багато)", trimmed)
+}
+
 func ClassifyBikes(bikes int) (StationCategory, error) {
 	if bikes < MinBikes || bikes > MaxBikes {
 		return "", fmt.Errorf("значення %d виходить за межі %d–%d", bikes, MinBikes, MaxBikes)
@@ -170,6 +180,17 @@ func (s BikeSeries) CountCategories() []CategoryCount {
 		})
 	}
 	return result
+}
+
+func (s BikeSeries) StationNumbersByCategory(target StationCategory) []int {
+	numbers := make([]int, 0)
+	for i, v := range s.bikes {
+		cat, _ := ClassifyBikes(v)
+		if cat == target {
+			numbers = append(numbers, i+1)
+		}
+	}
+	return numbers
 }
 
 func (s BikeSeries) FindDuplicates() []DuplicateEntry {

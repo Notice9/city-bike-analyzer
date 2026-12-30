@@ -14,54 +14,14 @@ func TestNewBikeSeries(t *testing.T) {
 		bikes   []int
 		wantErr bool
 	}{
-		{
-			name:    "valid static dataset",
-			city:    " Вінниця ",
-			bikes:   []int{0, 5, 10, 25, 30},
-			wantErr: false,
-		},
-		{
-			name:    "empty slice",
-			city:    "Вінниця",
-			bikes:   []int{},
-			wantErr: true,
-		},
-		{
-			name:    "too few stations",
-			city:    "Вінниця",
-			bikes:   []int{1, 2, 3, 4},
-			wantErr: true,
-		},
-		{
-			name:    "too many stations",
-			city:    "Вінниця",
-			bikes:   make([]int, MaxCount+1),
-			wantErr: true,
-		},
-		{
-			name:    "negative value",
-			city:    "Вінниця",
-			bikes:   []int{0, -1, 5, 10, 20},
-			wantErr: true,
-		},
-		{
-			name:    "value above maximum",
-			city:    "Вінниця",
-			bikes:   []int{0, 5, 10, 20, 81},
-			wantErr: true,
-		},
-		{
-			name:    "blank city",
-			city:    "   ",
-			bikes:   []int{0, 5, 10, 20, 30},
-			wantErr: true,
-		},
-		{
-			name:    "city too long",
-			city:    strings.Repeat("а", MaxCityLen+1),
-			bikes:   []int{0, 5, 10, 20, 30},
-			wantErr: true,
-		},
+		{name: "valid static dataset", city: " Вінниця ", bikes: []int{0, 5, 10, 25, 30}, wantErr: false},
+		{name: "empty slice", city: "Вінниця", bikes: []int{}, wantErr: true},
+		{name: "too few stations", city: "Вінниця", bikes: []int{1, 2, 3, 4}, wantErr: true},
+		{name: "too many stations", city: "Вінниця", bikes: make([]int, MaxCount+1), wantErr: true},
+		{name: "negative value", city: "Вінниця", bikes: []int{0, -1, 5, 10, 20}, wantErr: true},
+		{name: "value above maximum", city: "Вінниця", bikes: []int{0, 5, 10, 20, 81}, wantErr: true},
+		{name: "blank city", city: "   ", bikes: []int{0, 5, 10, 20, 30}, wantErr: true},
+		{name: "city too long", city: strings.Repeat("а", MaxCityLen+1), bikes: []int{0, 5, 10, 20, 30}, wantErr: true},
 	}
 
 	for _, tc := range tests {
@@ -75,6 +35,40 @@ func TestNewBikeSeries(t *testing.T) {
 			}
 			if !tc.wantErr && got.City() != strings.TrimSpace(tc.city) {
 				t.Fatalf("очікувалось місто %q, отримано %q", strings.TrimSpace(tc.city), got.City())
+			}
+		})
+	}
+}
+
+func TestParseCategory(t *testing.T) {
+	tests := []struct {
+		name    string
+		raw     string
+		want    StationCategory
+		wantErr bool
+	}{
+		{name: "none", raw: "немає", want: CategoryNone},
+		{name: "low trimmed", raw: "  мало  ", want: CategoryLow},
+		{name: "enough", raw: "достатньо", want: CategoryEnough},
+		{name: "many", raw: "багато", want: CategoryMany},
+		{name: "empty", raw: "", wantErr: true},
+		{name: "unknown", raw: "середньо", wantErr: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ParseCategory(tc.raw)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("для %q очікувалась помилка, отримано nil", tc.raw)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("для %q неочікувана помилка: %v", tc.raw, err)
+			}
+			if got != tc.want {
+				t.Fatalf("для %q очікувалась категорія %q, отримано %q", tc.raw, tc.want, got)
 			}
 		})
 	}
@@ -193,6 +187,40 @@ func TestBikeSeriesAnalyze(t *testing.T) {
 				t.Fatalf("повтори: очікувалось %+v, отримано %+v", tc.wantDups, got.Duplicates)
 			}
 		})
+	}
+}
+
+func TestStationNumbersByCategory(t *testing.T) {
+	series, err := NewBikeSeries("Вінниця", []int{10, 0, 4, 30, 0, 2, 10})
+	if err != nil {
+		t.Fatalf("неочікувана помилка: %v", err)
+	}
+	tests := []struct {
+		name     string
+		category StationCategory
+		want     []int
+	}{
+		{name: "none", category: CategoryNone, want: []int{2, 5}},
+		{name: "low", category: CategoryLow, want: []int{3, 6}},
+		{name: "enough", category: CategoryEnough, want: []int{1, 7}},
+		{name: "many", category: CategoryMany, want: []int{4}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := series.StationNumbersByCategory(tc.category)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("для %q очікувалось %v, отримано %v", tc.category, tc.want, got)
+			}
+		})
+	}
+
+	noZeroSeries, err := NewBikeSeries("Вінниця", []int{1, 2, 3, 4, 5})
+	if err != nil {
+		t.Fatalf("неочікувана помилка: %v", err)
+	}
+	gotEmpty := noZeroSeries.StationNumbersByCategory(CategoryNone)
+	if len(gotEmpty) != 0 {
+		t.Fatalf("очікувався порожній зріз, отримано %v", gotEmpty)
 	}
 }
 

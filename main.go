@@ -70,6 +70,7 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 	count := fs.Int("count", 0, "кількість станцій (від 5 до 100)")
 	subject := fs.String("subject", "", "назва міста")
 	seed := fs.Int64("seed", 0, "необов'язковий seed для відтворюваної генерації")
+	category := fs.String("category", "", "необов'язкова категорія (немає, мало, достатньо, багато)")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -114,6 +115,16 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 		return exitUsageErr
 	}
 
+	var selectedCategory analyzer.StationCategory
+	hasCategory := seen["category"]
+	if hasCategory {
+		selectedCategory, err = analyzer.ParseCategory(*category)
+		if err != nil {
+			fmt.Fprintf(stderr, "Помилка: %v.\n", err)
+			return exitUsageErr
+		}
+	}
+
 	var raw []int
 	if seen["seed"] {
 		raw, err = bikesharing.GenerateWithSeed(*count, city, *seed)
@@ -137,7 +148,11 @@ func runAnalyze(args []string, stdout, stderr io.Writer) int {
 	}
 
 	report := series.Analyze()
-	printReport(stdout, report, seen["seed"], *seed)
+	var stationNumbers []int
+	if hasCategory {
+		stationNumbers = series.StationNumbersByCategory(selectedCategory)
+	}
+	printReport(stdout, report, seen["seed"], *seed, hasCategory, selectedCategory, stationNumbers)
 	return exitOK
 }
 
@@ -146,20 +161,29 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Показник: доступні велосипеди на станції (int, 0–80)")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Використання:")
-	fmt.Fprintf(w, "  %s analyze --count <5..100> --subject <місто> [--seed <число>]\n", appName)
+	fmt.Fprintf(w, "  %s analyze --count <5..100> --subject <місто> [--seed <число>] [--category <категорія>]\n", appName)
 	fmt.Fprintf(w, "  %s help\n", appName)
 	fmt.Fprintf(w, "  %s version\n", appName)
 }
 
 func printAnalyzeUsage(w io.Writer) {
-	fmt.Fprintf(w, "Використання: %s analyze --count <5..100> --subject <місто> [--seed <число>]\n", appName)
+	fmt.Fprintf(w, "Використання: %s analyze --count <5..100> --subject <місто> [--seed <число>] [--category <категорія>]\n", appName)
 	fmt.Fprintln(w, "Прапорці:")
-	fmt.Fprintln(w, "  --count   кількість станцій від 5 до 100 (обов'язковий)")
-	fmt.Fprintln(w, "  --subject назва міста, непорожня, до 100 символів (обов'язковий)")
-	fmt.Fprintln(w, "  --seed    ціле число для відтворюваної генерації (необов'язковий)")
+	fmt.Fprintln(w, "  --count    кількість станцій від 5 до 100 (обов'язковий)")
+	fmt.Fprintln(w, "  --subject  назва міста, непорожня, до 100 символів (обов'язковий)")
+	fmt.Fprintln(w, "  --seed     ціле число для відтворюваної генерації (необов'язковий)")
+	fmt.Fprintln(w, "  --category фільтр номерів станцій: немає, мало, достатньо, багато (необов'язковий)")
 }
 
-func printReport(w io.Writer, report analyzer.BikeReport, hasSeed bool, seed int64) {
+func printReport(
+	w io.Writer,
+	report analyzer.BikeReport,
+	hasSeed bool,
+	seed int64,
+	hasCategory bool,
+	selectedCategory analyzer.StationCategory,
+	stationNumbers []int,
+) {
 	fmt.Fprintf(w, "Місто: %s\n", report.City)
 	if hasSeed {
 		fmt.Fprintf(w, "Режим генерації: фіксований seed (%d)\n", seed)
@@ -192,9 +216,25 @@ func printReport(w io.Writer, report analyzer.BikeReport, hasSeed bool, seed int
 	fmt.Fprintln(w, "\nПовторювані значення (у порядку першої появи):")
 	if !report.HasDuplicates {
 		fmt.Fprintln(w, "  Повторів не знайдено.")
-		return
+	} else {
+		for _, d := range report.Duplicates {
+			fmt.Fprintf(w, "  %d вело. — зустрічається %d раз(ів)\n", d.Bikes, d.Frequency)
+		}
 	}
-	for _, d := range report.Duplicates {
-		fmt.Fprintf(w, "  %d вело. — зустрічається %d раз(ів)\n", d.Bikes, d.Frequency)
+
+	if hasCategory {
+		fmt.Fprintf(w, "\nНомери станцій категорії %q (у початковому порядку, від 1):\n", selectedCategory)
+		if len(stationNumbers) == 0 {
+			fmt.Fprintln(w, "  Станцій цієї категорії не знайдено.")
+			return
+		}
+		fmt.Print("  ")
+		for i, n := range stationNumbers {
+			if i > 0 {
+				fmt.Fprint(w, ", ")
+			}
+			fmt.Fprintf(w, "%d", n)
+		}
+		fmt.Fprintln(w)
 	}
 }
