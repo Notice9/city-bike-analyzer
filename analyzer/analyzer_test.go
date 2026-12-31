@@ -14,54 +14,14 @@ func TestNewBikeSeries(t *testing.T) {
 		bikes   []int
 		wantErr bool
 	}{
-		{
-			name:    "valid static dataset",
-			city:    " Вінниця ",
-			bikes:   []int{0, 5, 10, 25, 30},
-			wantErr: false,
-		},
-		{
-			name:    "empty slice",
-			city:    "Вінниця",
-			bikes:   []int{},
-			wantErr: true,
-		},
-		{
-			name:    "too few stations",
-			city:    "Вінниця",
-			bikes:   []int{1, 2, 3, 4},
-			wantErr: true,
-		},
-		{
-			name:    "too many stations",
-			city:    "Вінниця",
-			bikes:   make([]int, MaxCount+1),
-			wantErr: true,
-		},
-		{
-			name:    "negative value",
-			city:    "Вінниця",
-			bikes:   []int{0, -1, 5, 10, 20},
-			wantErr: true,
-		},
-		{
-			name:    "value above maximum",
-			city:    "Вінниця",
-			bikes:   []int{0, 5, 10, 20, 81},
-			wantErr: true,
-		},
-		{
-			name:    "blank city",
-			city:    "   ",
-			bikes:   []int{0, 5, 10, 20, 30},
-			wantErr: true,
-		},
-		{
-			name:    "city too long",
-			city:    strings.Repeat("а", MaxCityLen+1),
-			bikes:   []int{0, 5, 10, 20, 30},
-			wantErr: true,
-		},
+		{name: "valid static dataset", city: " Вінниця ", bikes: []int{0, 5, 10, 25, 30}, wantErr: false},
+		{name: "empty slice", city: "Вінниця", bikes: []int{}, wantErr: true},
+		{name: "too few stations", city: "Вінниця", bikes: []int{1, 2, 3, 4}, wantErr: true},
+		{name: "too many stations", city: "Вінниця", bikes: make([]int, MaxCount+1), wantErr: true},
+		{name: "negative value", city: "Вінниця", bikes: []int{0, -1, 5, 10, 20}, wantErr: true},
+		{name: "value above maximum", city: "Вінниця", bikes: []int{0, 5, 10, 20, 81}, wantErr: true},
+		{name: "blank city", city: "   ", bikes: []int{0, 5, 10, 20, 30}, wantErr: true},
+		{name: "city too long", city: strings.Repeat("а", MaxCityLen+1), bikes: []int{0, 5, 10, 20, 30}, wantErr: true},
 	}
 
 	for _, tc := range tests {
@@ -191,6 +151,43 @@ func TestBikeSeriesAnalyze(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got.Duplicates, tc.wantDups) {
 				t.Fatalf("повтори: очікувалось %+v, отримано %+v", tc.wantDups, got.Duplicates)
+			}
+		})
+	}
+}
+
+func TestCompareToAverage(t *testing.T) {
+	tests := []struct {
+		name  string
+		bikes []int
+		want  AverageComparison
+	}{
+		{
+			name:  "exact integer average",
+			bikes: []int{1, 2, 3, 4, 5},
+			want:  AverageComparison{BelowAverage: 2, EqualAverage: 1, AboveAverage: 2},
+		},
+		{
+			name:  "unrounded fractional average",
+			bikes: []int{1, 1, 1, 2, 2},
+			want:  AverageComparison{BelowAverage: 3, EqualAverage: 0, AboveAverage: 2},
+		},
+		{
+			name:  "all equal values",
+			bikes: []int{10, 10, 10, 10, 10},
+			want:  AverageComparison{BelowAverage: 0, EqualAverage: 5, AboveAverage: 0},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			series, err := NewBikeSeries("Вінниця", tc.bikes)
+			if err != nil {
+				t.Fatalf("неочікувана помилка: %v", err)
+			}
+			got := series.CompareToAverage()
+			if got != tc.want {
+				t.Fatalf("очікувалось %+v, отримано %+v", tc.want, got)
 			}
 		})
 	}

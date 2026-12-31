@@ -2,12 +2,15 @@ package storage
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Notice9/city-bike-analyzer/analyzer"
 )
 
 func fixedTime() time.Time {
@@ -54,6 +57,24 @@ func TestMarshalDecodeRoundTrip(t *testing.T) {
 	}
 	if gotNoSeed.Seed != nil {
 		t.Fatalf("expected nil seed, got %v", *gotNoSeed.Seed)
+	}
+}
+
+func TestMarshalAverageReport(t *testing.T) {
+	raw, err := MarshalAverageReport("Вінниця", 1.4, analyzer.AverageComparison{
+		BelowAverage: 3,
+		EqualAverage: 0,
+		AboveAverage: 2,
+	})
+	if err != nil {
+		t.Fatalf("MarshalAverageReport error: %v", err)
+	}
+	var got AverageReport
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
+	}
+	if got.City != "Вінниця" || got.Average != 1.4 || got.BelowAverage != 3 || got.EqualAverage != 0 || got.AboveAverage != 2 {
+		t.Fatalf("unexpected report: %+v", got)
 	}
 }
 

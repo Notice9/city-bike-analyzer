@@ -32,6 +32,16 @@ func CategoryOrder() []StationCategory {
 	}
 }
 
+func ParseCategory(raw string) (StationCategory, error) {
+	trimmed := strings.TrimSpace(raw)
+	for _, cat := range CategoryOrder() {
+		if trimmed == string(cat) {
+			return cat, nil
+		}
+	}
+	return "", fmt.Errorf("невідома категорія %q (дозволені: немає, мало, достатньо, багато)", trimmed)
+}
+
 func ClassifyBikes(bikes int) (StationCategory, error) {
 	if bikes < MinBikes || bikes > MaxBikes {
 		return "", fmt.Errorf("значення %d виходить за межі %d–%d", bikes, MinBikes, MaxBikes)
@@ -120,6 +130,12 @@ type DuplicateEntry struct {
 	Frequency int
 }
 
+type AverageComparison struct {
+	BelowAverage int
+	EqualAverage int
+	AboveAverage int
+}
+
 type BikeReport struct {
 	City          string
 	Values        []int
@@ -152,6 +168,23 @@ func (s BikeSeries) ComputeStats() BikeStats {
 	}
 }
 
+func (s BikeSeries) CompareToAverage() AverageComparison {
+	stats := s.ComputeStats()
+	var result AverageComparison
+	for _, v := range s.bikes {
+		scaled := v * stats.Count
+		switch {
+		case scaled < stats.Sum:
+			result.BelowAverage++
+		case scaled == stats.Sum:
+			result.EqualAverage++
+		default:
+			result.AboveAverage++
+		}
+	}
+	return result
+}
+
 func (s BikeSeries) CountCategories() []CategoryCount {
 	order := CategoryOrder()
 	counts := make(map[StationCategory]int, len(order))
@@ -170,6 +203,17 @@ func (s BikeSeries) CountCategories() []CategoryCount {
 		})
 	}
 	return result
+}
+
+func (s BikeSeries) StationNumbersByCategory(target StationCategory) []int {
+	numbers := make([]int, 0)
+	for i, v := range s.bikes {
+		cat, _ := ClassifyBikes(v)
+		if cat == target {
+			numbers = append(numbers, i+1)
+		}
+	}
+	return numbers
 }
 
 func (s BikeSeries) FindDuplicates() []DuplicateEntry {

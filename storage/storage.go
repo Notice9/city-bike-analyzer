@@ -35,6 +35,14 @@ type Dataset struct {
 	Values        []int
 }
 
+type AverageReport struct {
+	City         string  `json:"city"`
+	Average      float64 `json:"average"`
+	BelowAverage int     `json:"below_average"`
+	EqualAverage int     `json:"equal_average"`
+	AboveAverage int     `json:"above_average"`
+}
+
 type jsonDataset struct {
 	SchemaVersion *int    `json:"schema_version"`
 	Variant       *int    `json:"variant"`
@@ -109,6 +117,22 @@ func MarshalDataset(ds Dataset) ([]byte, error) {
 	data, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("не вдалося серіалізувати JSON: %w", err)
+	}
+	data = append(data, '\n')
+	return data, nil
+}
+
+func MarshalAverageReport(city string, average float64, comp analyzer.AverageComparison) ([]byte, error) {
+	payload := AverageReport{
+		City:         city,
+		Average:      average,
+		BelowAverage: comp.BelowAverage,
+		EqualAverage: comp.EqualAverage,
+		AboveAverage: comp.AboveAverage,
+	}
+	data, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("не вдалося серіалізувати JSON-звіт: %w", err)
 	}
 	data = append(data, '\n')
 	return data, nil

@@ -2,11 +2,14 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Notice9/city-bike-analyzer/storage"
 )
 
 func TestCLIModesAndPartialFailure(t *testing.T) {
@@ -61,6 +64,68 @@ func TestCLIModesAndPartialFailure(t *testing.T) {
 	}
 	if _, statErr := os.Stat(filepath.Join(dir, "saved-ok.json")); statErr != nil {
 		t.Fatalf("expected saved-ok.json to exist: %v", statErr)
+	}
+}
+
+func TestCLIOfflineJSONReport(t *testing.T) {
+	dir := t.TempDir()
+	prevWD, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatalf("chdir: %v", err)
+	}
+	defer func() { _ = os.Chdir(prevWD) }()
+
+	fixedNow := time.Date(2026, 12, 31, 15, 0, 0, 0, time.FixedZone("EET", 2*3600))
+	genCalls := 0
+	d := deps{
+		generate: func(count int, subject string, hasSeed bool, seed int64) ([]int, error) {
+			genCalls++
+			return []int{1, 1, 1, 2, 2}, nil
+		},
+		now: func() time.Time { return fixedNow },
+	}
+
+	var out, errBuf bytes.Buffer
+	code := run([]string{"analyze", "--count", "5", "--subject", "Вінниця", "--save", "dataset.json"}, &out, &errBuf, d)
+	if code != exitOK {
+		t.Fatalf("online save failed: %s", errBuf.String())
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	code = run([]string{"analyze", "--mode", "offline", "--input", "dataset.json", "--json-report", "summary.json"}, &out, &errBuf, d)
+	if code != exitOK {
+		t.Fatalf("offline json-report failed: code=%d stderr=%s", code, errBuf.String())
+	}
+	if genCalls != 1 {
+		t.Fatalf("expected generator not to be called in offline mode, got %d", genCalls)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dir, "summary.json"))
+	if err != nil {
+		t.Fatalf("read summary.json: %v", err)
+	}
+	var got storage.AverageReport
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("unmarshal summary.json: %v", err)
+	}
+	if got.City != "Вінниця" || got.Average != 1.4 || got.BelowAverage != 3 || got.EqualAverage != 0 || got.AboveAverage != 2 {
+		t.Fatalf("unexpected json report: %+v", got)
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code = run([]string{"analyze", "--mode", "offline", "--input", "dataset.json", "--json-report", "summary.json"}, &out, &errBuf, d); code != exitDataErr {
+		t.Fatalf("expected exit 1 when overwriting existing json-report, got %d", code)
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code = run([]string{"analyze", "--mode", "online", "--count", "5", "--subject", "Вінниця", "--json-report", "x.json"}, &out, &errBuf, d); code != exitUsageErr {
+		t.Fatalf("expected exit 2 for --json-report in online mode, got %d", code)
 	}
 }
 
