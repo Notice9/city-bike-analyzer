@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{.Title}} — {{.Subject}}</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #1b2430;
+      --muted: #526071;
+      --border: #d8e0e8;
+      --accent: #0f5ea8;
+      --accent-soft: #eaf3fc;
+      --ok: #1d6f42;
+      --warn: #8a4b08;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 24px 16px 40px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 20px 24px;
+      margin-bottom: 18px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.55rem;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+      overflow-wrap: anywhere;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    .meta-item {
+      font-size: 0.88rem;
+      overflow-wrap: anywhere;
+    }
+    .meta-label {
+      display: block;
+      color: var(--muted);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .kpi-label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .kpi-value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .kpi-unit {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-left: 4px;
+      font-weight: 400;
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 22px;
+      margin-bottom: 18px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.15rem;
+    }
+    .table-wrap {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.93rem;
+    }
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    th {
+      background: var(--accent-soft);
+      font-weight: 600;
+    }
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .note {
+      margin-top: 10px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .status-ok {
+      color: var(--ok);
+      font-weight: 600;
+    }
+    .status-warn {
+      color: var(--warn);
+      font-weight: 600;
+    }
+    .empty {
+      margin: 0;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>{{.Title}}</h1>
+      <p class="subtitle">{{.VariantLabel}} &middot; Місто: <strong>{{.Subject}}</strong></p>
+      <div class="meta-grid">
+        <div class="meta-item">
+          <span class="meta-label">Походження набору</span>
+          {{.Source}}
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Режим поточного запуску</span>
+          {{.RunMode}}
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Час отримання даних</span>
+          {{.CollectedAt}}
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Час створення звіту</span>
+          {{.GeneratedAt}}
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Seed генерації</span>
+          {{.SeedText}}
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Одиниця вимірювання</span>
+          {{.Unit}}
+        </div>
+      </div>
+    </header>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Кількість станцій</div>
+        <div class="kpi-value">{{.Count}}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Сума</div>
+        <div class="kpi-value">{{.Sum}}<span class="kpi-unit">{{.Unit}}</span></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Мінімум</div>
+        <div class="kpi-value">{{.Min}}<span class="kpi-unit">{{.Unit}}</span></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Максимум</div>
+        <div class="kpi-value">{{.Max}}<span class="kpi-unit">{{.Unit}}</span></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Середнє</div>
+        <div class="kpi-value">{{.AverageFormatted}}<span class="kpi-unit">{{.Unit}}</span></div>
+      </div>
+    </div>
+
+    <section>
+      <h2>Категорії станцій</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Категорія</th>
+              <th class="num">Кількість станцій</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Categories}}
+            <tr>
+              <td>{{.Name}}</td>
+              <td class="num">{{.Count}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        Контрольна сума частот: <strong>{{.CategoryCheckSum}}</strong>
+        {{if .CategoryCheckOK}}
+          <span class="status-ok">(збігається з кількістю станцій)</span>
+        {{else}}
+          <span class="status-warn">(не збігається)</span>
+        {{end}}
+      </p>
+    </section>
+
+    <section>
+      <h2>Повторювані значення</h2>
+      {{if .HasDuplicates}}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Значення ({{.Unit}})</th>
+              <th class="num">Частота</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Duplicates}}
+            <tr>
+              <td>{{.Bikes}}</td>
+              <td class="num">{{.Frequency}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Порядок повторів відповідає першій появі значення у вхідному наборі.</p>
+      {{else}}
+      <p class="empty">Повторів у наборі не знайдено.</p>
+      {{end}}
+    </section>
+
+    <section>
+      <h2>Повний набір вихідних значень</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="num">Позиція</th>
+              <th class="num">Значення ({{.Unit}})</th>
+              <th>Категорія</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range .Values}}
+            <tr>
+              <td class="num">{{.Position}}</td>
+              <td class="num">{{.Bikes}}</td>
+              <td>{{.Category}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Пояснення показників і округлення</h2>
+      <p class="note">
+        Середнє значення обчислюється без попереднього округлення вхідних даних і відображається з точністю до двох знаків після коми.
+        Цілочисельні показники (кількість, сума, мінімум, максимум, частоти) виводяться точно без округлення.
+        Категорії: «немає» — 0, «мало» — 1–5, «достатньо» — 6–25, «багато» — 26–80 велосипедів на станції.
+      </p>
+    </section>
+  </div>
+</body>
+</html>
